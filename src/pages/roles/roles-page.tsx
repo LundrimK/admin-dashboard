@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { toast } from "sonner"
-import { Plus, ShieldCheck, Users2, Pencil, Trash2, Lock } from "lucide-react"
+import { Plus, ShieldCheck, Users2, Pencil, Trash2, Lock, Loader2 } from "lucide-react"
 
 import type { Role } from "@/types"
 import { PageHeader } from "@/components/common/page-header"
@@ -27,16 +27,20 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Checkbox } from "@/components/ui/checkbox"
-import { roles as seedRoles, permissions } from "@/data"
+import { useRoles } from "@/hooks/use-roles"
+import { usePermissions } from "@/hooks/use-permissions"
 
 export default function RolesPage() {
-  const [roles, setRoles] = useState<Role[]>(seedRoles)
+  const { roles, isLoading, createRole, updateRole, deleteRole } = useRoles()
+  const { permissions } = usePermissions()
+
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingRole, setEditingRole] = useState<Role | null>(null)
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
   const [selectedPerms, setSelectedPerms] = useState<string[]>([])
   const [deleteTarget, setDeleteTarget] = useState<Role | null>(null)
+  const [isSaving, setIsSaving] = useState(false)
 
   function openCreate() {
     setEditingRole(null)
@@ -60,41 +64,42 @@ export default function RolesPage() {
     )
   }
 
-  function handleSave() {
+  async function handleSave() {
     if (!name.trim()) {
       toast.error("Role name is required")
       return
     }
+
+    setIsSaving(true)
+    const data = { name, description, permissions: selectedPerms }
+
+    let success: boolean
     if (editingRole) {
-      setRoles((prev) =>
-        prev.map((r) =>
-          r.id === editingRole.id ? { ...r, name, description, permissions: selectedPerms } : r
-        )
-      )
-      toast.success("Role updated successfully")
+      success = await updateRole(editingRole.id, data)
     } else {
-      const newRole: Role = {
-        id: `ROLE-${String(roles.length + 1).padStart(3, "0")}`,
-        name,
-        description,
-        userCount: 0,
-        permissions: selectedPerms,
-        isSystem: false,
-      }
-      setRoles((prev) => [...prev, newRole])
-      toast.success("Role created successfully")
+      success = await createRole(data)
     }
-    setDialogOpen(false)
+
+    setIsSaving(false)
+    if (success) setDialogOpen(false)
   }
 
-  function handleDelete() {
+  async function handleDelete() {
     if (!deleteTarget) return
-    setRoles((prev) => prev.filter((r) => r.id !== deleteTarget.id))
-    toast.success(`${deleteTarget.name} role was removed`)
+    await deleteRole(deleteTarget.id)
     setDeleteTarget(null)
   }
 
   const permGroups = Array.from(new Set(permissions.map((p) => p.group)))
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-20 text-muted-foreground">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+        Loading roles...
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -166,7 +171,12 @@ export default function RolesPage() {
           <div className="max-h-[60vh] space-y-4 overflow-y-auto pr-1">
             <div className="space-y-1.5">
               <Label htmlFor="role-name">Role name</Label>
-              <Input id="role-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Content Editor" />
+              <Input
+                id="role-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Content Editor"
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="role-desc">Description</Label>
@@ -196,8 +206,12 @@ export default function RolesPage() {
                             className="mt-0.5"
                           />
                           <span>
-                            <span className="block text-sm font-medium text-foreground">{perm.label}</span>
-                            <span className="block text-xs text-muted-foreground">{perm.description}</span>
+                            <span className="block text-sm font-medium text-foreground">
+                              {perm.label}
+                            </span>
+                            <span className="block text-xs text-muted-foreground">
+                              {perm.description}
+                            </span>
                           </span>
                         </label>
                       ))}
@@ -211,7 +225,10 @@ export default function RolesPage() {
             <Button variant="outline" onClick={() => setDialogOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleSave}>{editingRole ? "Save changes" : "Create role"}</Button>
+            <Button onClick={handleSave} disabled={isSaving}>
+              {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {editingRole ? "Save changes" : "Create role"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

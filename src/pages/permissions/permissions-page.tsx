@@ -10,10 +10,25 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { permissions, roles } from "@/data"
+import { usePermissions } from "@/hooks/use-permissions"
+import { useRoles } from "@/hooks/use-roles"
 
 export default function PermissionsPage() {
-  const groups = useMemo(() => Array.from(new Set(permissions.map((p) => p.group))), [])
+  const { permissions, isLoading: permLoading } = usePermissions()
+  const { roles, isLoading: rolesLoading } = useRoles()
+
+  const groups = useMemo(
+    () => Array.from(new Set(permissions.map((p) => p.group))),
+    [permissions]
+  )
+
+  if (permLoading || rolesLoading) {
+    return (
+      <div className="flex items-center justify-center py-20 text-muted-foreground">
+        Loading permissions...
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -40,7 +55,9 @@ export default function PermissionsPage() {
               {permissions
                 .filter((p) => p.group === group)
                 .map((perm) => {
-                  const rolesWithPerm = roles.filter((r) => r.permissions.includes(perm.key))
+                  const rolesWithPerm = roles.filter((r) =>
+                    r.permissions.includes(perm.key)
+                  )
                   return (
                     <div key={perm.id} className="rounded-md border border-border p-3">
                       <div className="flex items-center justify-between gap-2">
